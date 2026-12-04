@@ -1,0 +1,2076 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบบันทึกเวลาเข้า-ออกห้องน้ำพนักงาน | Restroom Break Tracker</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Prompt for clean, modern Thai typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body {
+            font-family: 'Prompt', sans-serif;
+            background-color: #f1f5f9;
+            color: #0f172a;
+        }
+        /* Custom scrollbar for sleek tables */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        @keyframes pulse-border {
+            0%, 100% { border-color: rgba(59, 130, 246, 0.5); }
+            50% { border-color: rgba(59, 130, 246, 1); }
+        }
+        .scanner-focus {
+            animation: pulse-border 2s infinite;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Toast Notification Container (Replaces alert) -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+    <!-- Custom Confirmation Modal (Replaces confirm) -->
+    <div id="confirm-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 border border-slate-200 transform transition-all">
+            <div class="flex items-center gap-3 text-rose-600 mb-3">
+                <div class="p-2.5 bg-rose-100 rounded-xl">
+                    <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+                </div>
+                <h3 id="confirm-title" class="text-lg font-bold text-slate-800">ยืนยันการดำเนินการ</h3>
+            </div>
+            <p id="confirm-message" class="text-slate-600 text-sm mb-6 leading-relaxed">คุณแน่ใจหรือไม่ว่าต้องการดำเนินการนี้?</p>
+            <div class="flex justify-end gap-3">
+                <button id="confirm-cancel-btn" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 font-medium text-sm transition">
+                    ยกเลิก
+                </button>
+                <button id="confirm-ok-btn" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-medium text-sm shadow-sm transition">
+                    ยืนยัน
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Top Navigation & Real-Time Clock Header -->
+    <header class="bg-slate-900 text-white shadow-lg sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-4">
+            <!-- Brand / Title -->
+            <div class="flex items-center gap-3">
+                <div class="bg-blue-600 p-2.5 rounded-xl shadow-inner">
+                    <i data-lucide="scan-barcode" class="w-7 h-7 text-white"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white leading-tight">
+                        ระบบบันทึกเวลาเข้า-ออกห้องน้ำ
+                    </h1>
+                    <p class="text-xs text-slate-400">Employee Restroom Break Time Tracking</p>
+                </div>
+            </div>
+
+            <!-- Center Navigation Tabs -->
+            <nav class="flex items-center bg-slate-800/90 p-1 rounded-xl border border-slate-700">
+                <button id="nav-main-btn" onclick="switchMainView('main')" class="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition bg-blue-600 text-white shadow">
+                    <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+                    <span>หน้าสแกน & แดชบอร์ด</span>
+                </button>
+                <button id="nav-admin-btn" onclick="switchMainView('admin')" class="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition text-slate-300 hover:text-white">
+                    <i data-lucide="shield-check" class="w-4 h-4"></i>
+                    <span>ระบบหลังบ้าน (Admin)</span>
+                </button>
+            </nav>
+
+            <!-- Top-Right Live Real-Time Clock -->
+            <div class="flex items-center gap-3 bg-slate-800/80 border border-slate-700 px-4 py-2 rounded-xl ml-auto sm:ml-0">
+                <i data-lucide="clock" class="w-5 h-5 text-blue-400 animate-pulse"></i>
+                <div class="text-right">
+                    <div id="live-clock-time" class="text-lg sm:text-xl font-bold text-white tabular-nums tracking-wider leading-none">
+                        00:00:00
+                    </div>
+                    <div id="live-clock-date" class="text-[11px] text-slate-300 mt-0.5">
+                        กำลังโหลดวันที่...
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 1: MAIN SCANNER & DASHBOARD VIEW                                 -->
+    <!-- ===================================================================== -->
+    <main id="view-main" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <!-- Status Legend Bar -->
+        <div class="bg-white rounded-2xl p-3.5 mb-6 shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2 text-sm font-medium text-slate-700">
+                <i data-lucide="info" class="w-4 h-4 text-blue-600"></i>
+                <span>เกณฑ์ระยะเวลาเข้าห้องน้ำ (กำหนด 15 นาที):</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-3 text-xs sm:text-sm font-medium">
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
+                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                    ต่ำกว่า 15 นาที : ปกติ (สีเขียว)
+                </span>
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+                    <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+                    ครบ 15 นาที : พอดีเวลาที่กำหนด (สีเหลือง)
+                </span>
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-100 text-rose-800 border border-rose-200">
+                    <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+                    มากกว่า 15 นาที : เกินเวลาที่กำหนด (สีแดง)
+                </span>
+            </div>
+        </div>
+
+        <!-- Split Layout: Left = Scanner & Active Breaks | Right = Leaderboard & Logs -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            
+            <!-- LEFT PANEL (5 Columns): Barcode Scanner Input & Active Restroom List -->
+            <div class="lg:col-span-5 flex flex-col gap-6">
+                
+                <!-- Scanner Card -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="flex items-center gap-2.5">
+                            <div class="p-2 bg-blue-50 text-blue-600 rounded-xl">
+                                <i data-lucide="qr-code" class="w-6 h-6"></i>
+                            </div>
+                            <div>
+                                <h2 class="text-lg font-bold text-slate-800">จุดสแกนรหัสพนักงาน</h2>
+                                <p class="text-xs text-slate-500">สแกนครั้งที่ 1 = ลงเวลาออก | ครั้งที่ 2 = ลงเวลาเข้า</p>
+                            </div>
+                        </div>
+                        <span class="px-2.5 py-1 bg-blue-50 text-blue-700 text-xs font-semibold rounded-lg border border-blue-100">
+                            พร้อมสแกน
+                        </span>
+                    </div>
+
+                    <form id="scan-form" onsubmit="handleScanSubmit(event)" class="space-y-4">
+                        <div>
+                            <label for="scanner-input" class="block text-sm font-medium text-slate-700 mb-1.5">
+                                รหัสพนักงาน (Employee ID)
+                            </label>
+                            <div class="relative">
+                                <input 
+                                    type="text" 
+                                    id="scanner-input" 
+                                    autocomplete="off"
+                                    placeholder="ยิงบาร์โค้ด หรือพิมพ์รหัส เช่น EMP001" 
+                                    class="w-full pl-11 pr-4 py-3.5 text-lg font-semibold tracking-wider uppercase bg-slate-50 border-2 border-blue-400 rounded-xl focus:outline-none focus:ring-4 focus:ring-blue-500/20 focus:bg-white scanner-focus transition"
+                                >
+                                <i data-lucide="barcode" class="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                            </div>
+                        </div>
+                        <button type="submit" class="w-full py-3 px-4 bg-blue-600 hover:bg-blue-700 active:scale-[0.99] text-white font-semibold rounded-xl shadow-md shadow-blue-600/20 flex items-center justify-center gap-2 transition">
+                            <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+                            <span>บันทึกการสแกน (Enter)</span>
+                        </button>
+                    </form>
+
+                    <!-- Quick Test Buttons for Demo Convenience -->
+                    <div class="mt-5 pt-4 border-t border-slate-100">
+                        <p class="text-xs font-medium text-slate-500 mb-2 flex items-center gap-1">
+                            <i data-lucide="mouse-pointer-click" class="w-3.5 h-3.5"></i>
+                            <span>คลิกด่วนเพื่อจำลองการสแกนบัตรพนักงาน:</span>
+                        </p>
+                        <div id="quick-scan-buttons" class="flex flex-wrap gap-1.5">
+                            <!-- Populated dynamically -->
+                        </div>
+                    </div>
+
+                    <!-- Last Scan Result Feedback Banner -->
+                    <div id="scan-feedback-box" class="mt-5 hidden rounded-xl p-4 border transition-all">
+                        <!-- Populated dynamically on scan -->
+                    </div>
+                </div>
+
+                <!-- Currently In Restroom (Active Sessions) -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="flex items-center gap-2">
+                            <span class="relative flex h-3 w-3">
+                                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+                                <span class="relative inline-flex rounded-full h-3 w-3 bg-amber-500"></span>
+                            </span>
+                            <h3 class="text-base font-bold text-slate-800">กำลังเข้าห้องน้ำขณะนี้</h3>
+                        </div>
+                        <span id="active-count-badge" class="px-2.5 py-0.5 bg-slate-100 text-slate-700 text-xs font-bold rounded-full">
+                            0 คน
+                        </span>
+                    </div>
+
+                    <div id="active-breaks-list" class="space-y-3 max-h-[380px] overflow-y-auto pr-1">
+                        <!-- Populated dynamically -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- RIGHT PANEL (7 Columns): Ranked Leaderboard & Recent Scan Logs -->
+            <div class="lg:col-span-7 flex flex-col gap-6">
+                
+                <!-- Leaderboard Card: จัดอันดับพนักงานที่ทำสถิติเข้าห้องน้ำนานจากมากไปน้อย -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                        <div class="flex items-center gap-2.5">
+                            <div class="p-2 bg-amber-50 text-amber-600 rounded-xl">
+                                <i data-lucide="trophy" class="w-6 h-6"></i>
+                            </div>
+                            <div>
+                                <h2 class="text-lg font-bold text-slate-800">จัดอันดับสถิติเข้าห้องน้ำนาน (มากไปน้อย)</h2>
+                                <p class="text-xs text-slate-500">แสดงระยะเวลาสูงสุดต่อครั้งของพนักงานเรียงตามลำดับ</p>
+                            </div>
+                        </div>
+                        <button onclick="exportLeaderboardExcel()" class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-sm transition">
+                            <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                            <span>ส่งออกอันดับ (Excel)</span>
+                        </button>
+                    </div>
+
+                    <div class="overflow-x-auto rounded-xl border border-slate-200">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
+                                    <th class="py-3 px-3 text-center w-14">อันดับ</th>
+                                    <th class="py-3 px-3">รหัสพนักงาน</th>
+                                    <th class="py-3 px-3">ชื่อ-นามสกุล</th>
+                                    <th class="py-3 px-3">แผนก / ตำแหน่ง</th>
+                                    <th class="py-3 px-3 text-right">ระยะเวลา</th>
+                                    <th class="py-3 px-3 text-center">สถานะ</th>
+                                </tr>
+                            </thead>
+                            <tbody id="leaderboard-tbody" class="divide-y divide-slate-100 text-sm">
+                                <!-- Populated dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Recent Scan History Table -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                        <div class="flex items-center gap-2.5">
+                            <div class="p-2 bg-indigo-50 text-indigo-600 rounded-xl">
+                                <i data-lucide="history" class="w-6 h-6"></i>
+                            </div>
+                            <div>
+                                <h2 class="text-lg font-bold text-slate-800">ประวัติการสแกนเข้า-ออกล่าสุด</h2>
+                                <p class="text-xs text-slate-500">บันทึกเวลาออกและเวลาเข้าห้องน้ำทั้งหมด</p>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <input type="text" id="public-log-search" oninput="renderPublicLogs()" placeholder="ค้นหารหัส/ชื่อ..." class="px-3 py-1.5 text-xs border border-slate-300 rounded-xl focus:outline-none focus:border-blue-500">
+                            <button onclick="exportLogsExcel()" class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-sm transition">
+                                <i data-lucide="download" class="w-4 h-4"></i>
+                                <span>ส่งออก Excel</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto rounded-xl border border-slate-200 max-h-[380px]">
+                        <table class="w-full text-left border-collapse">
+                            <thead class="sticky top-0 bg-slate-50 z-10">
+                                <tr class="border-b border-slate-200 text-xs font-semibold text-slate-600">
+                                    <th class="py-3 px-3">พนักงาน</th>
+                                    <th class="py-3 px-3">เวลาออก</th>
+                                    <th class="py-3 px-3">เวลาเข้า</th>
+                                    <th class="py-3 px-3 text-right">รวมเวลา</th>
+                                    <th class="py-3 px-3 text-center">สถานะ</th>
+                                    <th class="py-3 px-3">หมายเหตุ</th>
+                                </tr>
+                            </thead>
+                            <tbody id="public-logs-tbody" class="divide-y divide-slate-100 text-sm">
+                                <!-- Populated dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 2: ADMIN LOGIN SCREEN                                            -->
+    <!-- ===================================================================== -->
+    <section id="view-admin-login" class="hidden flex-1 items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-8">
+            <div class="text-center mb-6">
+                <div class="w-14 h-14 bg-slate-900 text-white rounded-2xl flex items-center justify-center mx-auto mb-3 shadow-md">
+                    <i data-lucide="lock" class="w-7 h-7 text-blue-400"></i>
+                </div>
+                <h2 class="text-2xl font-bold text-slate-800">เข้าสู่ระบบหลังบ้าน</h2>
+                <p class="text-sm text-slate-500 mt-1">กรุณากรอก Username และ Password เพื่อจัดการระบบ</p>
+            </div>
+
+            <form onsubmit="handleAdminLogin(event)" class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">ชื่อผู้ใช้งาน (Username)</label>
+                    <div class="relative">
+                        <input type="text" id="login-username" required placeholder="กรอก Username" class="w-full pl-10 pr-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <i data-lucide="user" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">รหัสผ่าน (Password)</label>
+                    <div class="relative">
+                        <input type="password" id="login-password" required placeholder="กรอก Password" class="w-full pl-10 pr-4 py-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <i data-lucide="key-round" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                    </div>
+                </div>
+
+                <div class="bg-blue-50 border border-blue-100 rounded-xl p-3 text-xs text-blue-800 flex items-center justify-between">
+                    <div>
+                        <span class="font-semibold">บัญชีทดสอบระบบ:</span> User: <code class="bg-white px-1.5 py-0.5 rounded font-bold">admin</code> | Pass: <code class="bg-white px-1.5 py-0.5 rounded font-bold">1234</code>
+                    </div>
+                    <button type="button" onclick="fillDemoAdmin()" class="text-blue-600 underline font-semibold hover:text-blue-800">กรอกอัตโนมัติ</button>
+                </div>
+
+                <button type="submit" class="w-full py-3 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl shadow transition flex items-center justify-center gap-2">
+                    <i data-lucide="log-in" class="w-4 h-4"></i>
+                    <span>เข้าสู่ระบบ</span>
+                </button>
+            </form>
+        </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 3: ADMIN BACKEND DASHBOARD                                       -->
+    <!-- ===================================================================== -->
+    <section id="view-admin-panel" class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        
+        <!-- Admin Top Bar -->
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 mb-6 flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold">
+                    <i data-lucide="shield" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h2 class="font-bold text-slate-800" id="admin-welcome-name">ผู้ดูแลระบบ</h2>
+                        <span id="admin-role-badge" class="px-2 py-0.5 text-xs font-semibold bg-blue-100 text-blue-700 rounded-full">Super Admin</span>
+                    </div>
+                    <p class="text-xs text-slate-500" id="admin-permissions-summary">สิทธิ์การใช้งาน: ครบทุกฟังก์ชัน</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button onclick="openChangePasswordModal()" class="px-3.5 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-medium flex items-center gap-1.5 transition">
+                    <i data-lucide="key" class="w-4 h-4 text-slate-500"></i>
+                    <span>เปลี่ยนรหัสผ่าน</span>
+                </button>
+                <button onclick="handleAdminLogout()" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs sm:text-sm font-medium flex items-center gap-1.5 transition">
+                    <i data-lucide="log-out" class="w-4 h-4"></i>
+                    <span>ออกจากระบบ</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Admin Sub-Navigation Tabs -->
+        <div class="flex flex-wrap gap-2 mb-6">
+            <button id="admin-tab-logs" onclick="switchAdminTab('logs')" class="px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2 bg-slate-900 text-white shadow-sm transition">
+                <i data-lucide="clock-4" class="w-4 h-4"></i>
+                <span>จัดการบันทึกเวลาเข้า-ออก & หมายเหตุ</span>
+            </button>
+            <button id="admin-tab-employees" onclick="switchAdminTab('employees')" class="px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2 bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 transition">
+                <i data-lucide="users" class="w-4 h-4"></i>
+                <span>จัดการข้อมูลพนักงาน & นำเข้าข้อมูล</span>
+            </button>
+            <button id="admin-tab-admins" onclick="switchAdminTab('admins')" class="px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2 bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 transition">
+                <i data-lucide="user-cog" class="w-4 h-4"></i>
+                <span>จัดการแอดมิน & กำหนดสิทธิ์</span>
+            </button>
+        </div>
+
+        <!-- TAB 1: SCAN LOGS MANAGEMENT -->
+        <div id="admin-content-logs" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+            <div class="flex flex-wrap items-center justify-between gap-4 mb-5">
+                <div>
+                    <h3 class="text-lg font-bold text-slate-800">รายการบันทึกเวลาเข้า-ออกห้องน้ำทั้งหมด</h3>
+                    <p class="text-xs text-slate-500">แก้ไขเวลาเข้า-ออก เพิ่มหมายเหตุกรณีเข้าห้องน้ำเกินเวลา หรือลบรายการบันทึก</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <select id="admin-log-filter" onchange="renderAdminLogs()" class="px-3 py-2 text-xs font-medium border border-slate-300 rounded-xl bg-white focus:outline-none">
+                        <option value="all">แสดงทุกสถานะ</option>
+                        <option value="red">เฉพาะเกินเวลา (> 15 นาที - สีแดง)</option>
+                        <option value="yellow">เฉพาะครบเวลา (15 นาที - สีเหลือง)</option>
+                        <option value="green">เฉพาะปกติ (< 15 นาที - สีเขียว)</option>
+                        <option value="active">กำลังเข้าห้องน้ำอยู่</option>
+                    </select>
+                    <button onclick="exportLogsExcel()" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl flex items-center gap-1.5 shadow-sm transition">
+                        <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                        <span>ส่งออก Excel</span>
+                    </button>
+                    <button id="btn-clear-all-logs" onclick="confirmClearAllLogs()" class="px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-xl flex items-center gap-1.5 shadow-sm transition">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        <span>ลบประวัติทั้งหมด</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto rounded-xl border border-slate-200">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                            <th class="py-3 px-3">รหัส</th>
+                            <th class="py-3 px-3">ชื่อ-นามสกุล</th>
+                            <th class="py-3 px-3">แผนก / ตำแหน่ง</th>
+                            <th class="py-3 px-3">เวลาออก</th>
+                            <th class="py-3 px-3">เวลาเข้า</th>
+                            <th class="py-3 px-3 text-right">ระยะเวลา</th>
+                            <th class="py-3 px-3 text-center">สถานะ</th>
+                            <th class="py-3 px-3">หมายเหตุ (กรณีเกินเวลา)</th>
+                            <th class="py-3 px-3 text-center">จัดการ</th>
+                        </tr>
+                    </thead>
+                    <tbody id="admin-logs-tbody" class="divide-y divide-slate-100 text-sm">
+                        <!-- Populated dynamically -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- TAB 2: EMPLOYEE MANAGEMENT & BULK IMPORT -->
+        <div id="admin-content-employees" class="hidden space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- Left: Add / Import Employees -->
+                <div class="lg:col-span-5 space-y-6">
+                    <!-- Add Single Employee Form -->
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                        <h3 class="text-base font-bold text-slate-800 mb-4 flex items-center gap-2">
+                            <i data-lucide="user-plus" class="w-5 h-5 text-blue-600"></i>
+                            <span id="emp-form-title">เพิ่มข้อมูลพนักงานใหม่</span>
+                        </h3>
+                        <form id="employee-form" onsubmit="handleSaveEmployee(event)" class="space-y-3">
+                            <input type="hidden" id="emp-edit-original-id">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">รหัสพนักงาน *</label>
+                                <input type="text" id="emp-id" required placeholder="เช่น EMP006" class="w-full px-3 py-2 text-sm uppercase border border-slate-300 rounded-xl focus:outline-none focus:border-blue-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">ชื่อ-นามสกุล *</label>
+                                <input type="text" id="emp-name" required placeholder="เช่น นายสมชาย ใจดี" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:border-blue-500">
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 mb-1">แผนก *</label>
+                                    <input type="text" id="emp-dept" required placeholder="เช่น ฝ่ายผลิต" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:border-blue-500">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 mb-1">ตำแหน่ง *</label>
+                                    <input type="text" id="emp-pos" required placeholder="เช่น พนักงานปฏิบัติการ" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:border-blue-500">
+                                </div>
+                            </div>
+                            <div class="flex gap-2 pt-2">
+                                <button type="submit" id="btn-save-emp" class="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl transition">
+                                    บันทึกข้อมูลพนักงาน
+                                </button>
+                                <button type="button" id="btn-cancel-emp-edit" onclick="resetEmployeeForm()" class="hidden px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold rounded-xl transition">
+                                    ยกเลิก
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- Bulk Import Employees -->
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                        <div class="flex items-center justify-between mb-3">
+                            <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                                <i data-lucide="upload-cloud" class="w-5 h-5 text-indigo-600"></i>
+                                <span>นำเข้าข้อมูลพนักงาน (CSV / Excel)</span>
+                            </h3>
+                            <button type="button" onclick="downloadEmployeeTemplate()" class="text-xs text-blue-600 hover:underline font-medium">
+                                โหลดไฟล์ตัวอย่าง
+                            </button>
+                        </div>
+                        <p class="text-xs text-slate-500 mb-3">
+                            อัปโหลดไฟล์ .CSV หรือวางข้อมูลรูปแบบ: <code class="bg-slate-100 px-1 rounded">รหัส,ชื่อ-นามสกุล,แผนก,ตำแหน่ง</code> (บรรทัดละ 1 คน)
+                        </p>
+                        <input type="file" id="emp-csv-file" accept=".csv,.txt" onchange="handleEmployeeFileUpload(event)" class="block w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 mb-3">
+                        <textarea id="emp-bulk-text" rows="4" placeholder="EMP010,นางสาวสุดา รักงาน,บัญชี,เจ้าหน้าที่บัญชี&#10;EMP011,นายมานะ อดทน,คลังสินค้า,หัวหน้าคลัง" class="w-full p-3 text-xs border border-slate-300 rounded-xl focus:outline-none focus:border-indigo-500 mb-3"></textarea>
+                        <button type="button" id="btn-import-emp" onclick="handleBulkImportEmployees()" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl transition">
+                            นำเข้าข้อมูลพนักงานทั้งหมด
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Right: Employee List Table -->
+                <div class="lg:col-span-7 bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                        <div>
+                            <h3 class="text-lg font-bold text-slate-800">รายชื่อพนักงานในระบบ (<span id="total-emp-count">0</span> คน)</h3>
+                            <p class="text-xs text-slate-500">รหัสพนักงาน ชื่อ-นามสกุล แผนก และตำแหน่ง</p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <input type="text" id="admin-emp-search" oninput="renderAdminEmployees()" placeholder="ค้นหาพนักงาน..." class="px-3 py-1.5 text-xs border border-slate-300 rounded-xl focus:outline-none">
+                            <button onclick="exportEmployeesExcel()" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl flex items-center gap-1.5 shadow-sm transition">
+                                <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                                <span>ส่งออก Excel</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto rounded-xl border border-slate-200 max-h-[540px]">
+                        <table class="w-full text-left border-collapse">
+                            <thead class="sticky top-0 bg-slate-50">
+                                <tr class="border-b border-slate-200 text-xs font-semibold text-slate-600">
+                                    <th class="py-3 px-3">รหัสพนักงาน</th>
+                                    <th class="py-3 px-3">ชื่อ-นามสกุล</th>
+                                    <th class="py-3 px-3">แผนก</th>
+                                    <th class="py-3 px-3">ตำแหน่ง</th>
+                                    <th class="py-3 px-3 text-center">จัดการ</th>
+                                </tr>
+                            </thead>
+                            <tbody id="admin-employees-tbody" class="divide-y divide-slate-100 text-sm">
+                                <!-- Populated dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 3: ADMIN & PERMISSIONS MANAGEMENT -->
+        <div id="admin-content-admins" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Left: Add Admin & Set Permissions -->
+            <div class="lg:col-span-5 bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                <h3 class="text-base font-bold text-slate-800 mb-4 flex items-center gap-2">
+                    <i data-lucide="shield-plus" class="w-5 h-5 text-blue-600"></i>
+                    <span id="admin-form-title">เพิ่มผู้ดูแลระบบ & กำหนดสิทธิ์</span>
+                </h3>
+                <form id="admin-account-form" onsubmit="handleSaveAdminAccount(event)" class="space-y-3">
+                    <input type="hidden" id="edit-admin-username">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">ชื่อผู้ใช้งาน (Username) *</label>
+                        <input type="text" id="new-admin-user" required placeholder="เช่น hr_staff" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">รหัสผ่าน (Password) *</label>
+                        <input type="text" id="new-admin-pass" required placeholder="กำหนดรหัสผ่าน" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:border-blue-500">
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">ชื่อ-นามสกุลผู้ดูแล *</label>
+                            <input type="text" id="new-admin-name" required placeholder="เช่น ฝ่ายบุคคล 1" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:border-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1">รหัสพนักงานอ้างอิง</label>
+                            <input type="text" id="new-admin-empid" placeholder="เช่น EMP001" class="w-full px-3 py-2 text-sm uppercase border border-slate-300 rounded-xl focus:outline-none focus:border-blue-500">
+                        </div>
+                    </div>
+
+                    <div class="pt-2">
+                        <label class="block text-xs font-bold text-slate-700 mb-2">กำหนดสิทธิ์ในการจัดการระบบ:</label>
+                        <div class="space-y-2 bg-slate-50 p-3.5 rounded-xl border border-slate-200 text-xs">
+                            <label class="flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" id="perm-editTime" checked class="rounded text-blue-600 focus:ring-blue-500">
+                                <span>แก้ไขเวลาเข้า-ออกห้องน้ำได้</span>
+                            </label>
+                            <label class="flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" id="perm-addRemark" checked class="rounded text-blue-600 focus:ring-blue-500">
+                                <span>เพิ่ม/แก้ไขหมายเหตุกรณีเข้าห้องน้ำเกินเวลา</span>
+                            </label>
+                            <label class="flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" id="perm-deleteLogs" class="rounded text-blue-600 focus:ring-blue-500">
+                                <span>ลบประวัติการสแกนเข้า-ออก (รายรายการ/ทั้งหมด)</span>
+                            </label>
+                            <label class="flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" id="perm-manageEmployees" checked class="rounded text-blue-600 focus:ring-blue-500">
+                                <span>เพิ่ม/แก้ไข/นำเข้าข้อมูลพนักงาน</span>
+                            </label>
+                            <label class="flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" id="perm-manageAdmins" class="rounded text-blue-600 focus:ring-blue-500">
+                                <span>เพิ่ม/แก้ไขผู้ดูแลระบบและกำหนดสิทธิ์</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="flex gap-2 pt-2">
+                        <button type="submit" id="btn-save-admin-account" class="flex-1 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold rounded-xl transition">
+                            บันทึกข้อมูลแอดมิน
+                        </button>
+                        <button type="button" id="btn-cancel-admin-edit" onclick="resetAdminAccountForm()" class="hidden px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold rounded-xl transition">
+                            ยกเลิก
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Right: Admin Accounts List -->
+            <div class="lg:col-span-7 bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
+                <div class="flex items-center justify-between mb-4">
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-800">รายชื่อผู้ดูแลระบบและสิทธิ์การใช้งาน</h3>
+                        <p class="text-xs text-slate-500">จัดการบัญชีผู้ดูแลระบบและตรวจสอบสิทธิ์การทำงานแต่ละส่วน</p>
+                    </div>
+                    <button onclick="exportAdminsExcel()" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl flex items-center gap-1.5 shadow-sm transition">
+                        <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                        <span>ส่งออก Excel</span>
+                    </button>
+                </div>
+
+                <div class="overflow-x-auto rounded-xl border border-slate-200">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                                <th class="py-3 px-3">Username</th>
+                                <th class="py-3 px-3">ชื่อผู้ดูแล (รหัสอ้างอิง)</th>
+                                <th class="py-3 px-3">สิทธิ์ที่ได้รับ</th>
+                                <th class="py-3 px-3 text-center">จัดการ</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-accounts-tbody" class="divide-y divide-slate-100 text-sm">
+                            <!-- Populated dynamically -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL: EDIT SCAN LOG TIMESTAMP & REMARK                               -->
+    <!-- ===================================================================== -->
+    <div id="edit-log-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 border border-slate-200">
+            <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
+                <h3 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+                    <i data-lucide="edit-3" class="w-5 h-5 text-blue-600"></i>
+                    <span>แก้ไขเวลาเข้า-ออก & หมายเหตุ</span>
+                </h3>
+                <button onclick="closeEditLogModal()" class="text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <form onsubmit="handleUpdateScanLog(event)" class="space-y-4">
+                <input type="hidden" id="edit-log-id">
+                <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 text-sm">
+                    <div class="font-bold text-slate-800" id="edit-log-emp-info">-</div>
+                    <div class="text-xs text-slate-500" id="edit-log-emp-dept">-</div>
+                </div>
+
+                <div id="edit-time-fields" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">เวลาออก (ไปห้องน้ำ)</label>
+                        <input type="datetime-local" step="1" id="edit-log-out" required class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:border-blue-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">เวลาเข้า (กลับเข้างาน)</label>
+                        <input type="datetime-local" step="1" id="edit-log-in" class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:border-blue-500">
+                        <span class="text-[11px] text-slate-400">เว้นว่างไว้หากยังไม่กลับเข้างาน</span>
+                    </div>
+                </div>
+
+                <div id="edit-remark-field">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">
+                        หมายเหตุ (กรณีเข้า-ออกเกินเวลา 15 นาที หรือเหตุผลเพิ่มเติม)
+                    </label>
+                    <textarea id="edit-log-remark" rows="3" placeholder="ระบุสาเหตุการเข้าห้องน้ำเกินเวลา เช่น ท้องเสีย, พบแพทย์ประจำโรงงาน..." class="w-full p-3 text-sm border border-slate-300 rounded-xl focus:outline-none focus:border-blue-500"></textarea>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeEditLogModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50">
+                        ยกเลิก
+                    </button>
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm">
+                        บันทึกการแก้ไข
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL: CHANGE ADMIN PASSWORD                                          -->
+    <!-- ===================================================================== -->
+    <div id="change-pass-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 border border-slate-200">
+            <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100">
+                <h3 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+                    <i data-lucide="key-round" class="w-5 h-5 text-blue-600"></i>
+                    <span>เปลี่ยนรหัสผ่านผู้ดูแลระบบ</span>
+                </h3>
+                <button onclick="closeChangePasswordModal()" class="text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <form onsubmit="handleChangePassword(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">รหัสผ่านเดิม *</label>
+                    <input type="password" id="old-password-input" required class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:border-blue-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">รหัสผ่านใหม่ *</label>
+                    <input type="password" id="new-password-input" required class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:border-blue-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">ยืนยันรหัสผ่านใหม่ *</label>
+                    <input type="password" id="confirm-new-password-input" required class="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:border-blue-500">
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeChangePasswordModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50">
+                        ยกเลิก
+                    </button>
+                    <button type="submit" class="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold">
+                        เปลี่ยนรหัสผ่าน
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- JAVASCRIPT APPLICATION LOGIC                                          -->
+    <!-- ===================================================================== -->
+    <script>
+        // ---------------------------------------------------------------------
+        // 1. STATE & DEFAULT MOCK DATA INITIALIZATION
+        // ---------------------------------------------------------------------
+        const STORAGE_KEYS = {
+            EMPLOYEES: 'rt_employees_v1',
+            LOGS: 'rt_logs_v1',
+            ADMINS: 'rt_admins_v1',
+            CURRENT_ADMIN: 'rt_current_admin_v1'
+        };
+
+        // Threshold Constants (15 Minutes = 900 Seconds)
+        const TARGET_MINUTES = 15;
+
+        const DEFAULT_EMPLOYEES = [
+            { id: 'EMP001', name: 'นายสมชาย รักชาติ', department: 'ฝ่ายผลิต A', position: 'หัวหน้าสายการผลิต' },
+            { id: 'EMP002', name: 'นางสาววิภาดา สุขสันต์', department: 'ฝ่ายบัญชีและการเงิน', position: 'นักบัญชีอาวุโส' },
+            { id: 'EMP003', name: 'นายกิตติพงษ์ ใจกล้า', department: 'ฝ่ายคลังสินค้า', position: 'เจ้าหน้าที่จัดส่ง' },
+            { id: 'EMP004', name: 'นางสาวณัฐพร ศรีสวัสดิ์', department: 'ฝ่ายควบคุมคุณภาพ (QC)', position: 'เจ้าหน้าที่ตรวจสอบคุณภาพ' },
+            { id: 'EMP005', name: 'นายธนากร เจริญรุ่งเรือง', department: 'ฝ่ายวิศวกรรมซ่อมบำรุง', position: 'ช่างเทคนิค' }
+        ];
+
+        const DEFAULT_ADMINS = [
+            {
+                username: 'admin',
+                password: '1234',
+                name: 'ผู้ดูแลระบบหลัก (Super Admin)',
+                empId: 'EMP001',
+                isSuper: true,
+                permissions: {
+                    editTime: true,
+                    addRemark: true,
+                    deleteLogs: true,
+                    manageEmployees: true,
+                    manageAdmins: true
+                }
+            },
+            {
+                username: 'hr',
+                password: '1234',
+                name: 'เจ้าหน้าที่ฝ่ายบุคคล (HR)',
+                empId: 'EMP002',
+                isSuper: false,
+                permissions: {
+                    editTime: true,
+                    addRemark: true,
+                    deleteLogs: false,
+                    manageEmployees: true,
+                    manageAdmins: false
+                }
+            }
+        ];
+
+        function createInitialLogs() {
+            const now = Date.now();
+            return [
+                // Red (> 15 mins: 22 mins 30 secs)
+                {
+                    id: 'LOG-' + (now - 5000000),
+                    empId: 'EMP003',
+                    empName: 'นายกิตติพงษ์ ใจกล้า',
+                    department: 'ฝ่ายคลังสินค้า',
+                    position: 'เจ้าหน้าที่จัดส่ง',
+                    outTime: new Date(now - 3600000 - 22.5 * 60000).toISOString(),
+                    inTime: new Date(now - 3600000).toISOString(),
+                    durationSeconds: 22 * 60 + 30,
+                    remark: 'มีอาการปวดท้อง แจ้งหัวหน้างานแล้ว'
+                },
+                // Yellow (Exact 15 mins: 15 mins 00 secs)
+                {
+                    id: 'LOG-' + (now - 4000000),
+                    empId: 'EMP005',
+                    empName: 'นายธนากร เจริญรุ่งเรือง',
+                    department: 'ฝ่ายวิศวกรรมซ่อมบำรุง',
+                    position: 'ช่างเทคนิค',
+                    outTime: new Date(now - 2400000 - 15 * 60000).toISOString(),
+                    inTime: new Date(now - 2400000).toISOString(),
+                    durationSeconds: 15 * 60,
+                    remark: ''
+                },
+                // Green (< 15 mins: 8 mins 15 secs)
+                {
+                    id: 'LOG-' + (now - 3000000),
+                    empId: 'EMP002',
+                    empName: 'นางสาววิภาดา สุขสันต์',
+                    department: 'ฝ่ายบัญชีและการเงิน',
+                    position: 'นักบัญชีอาวุโส',
+                    outTime: new Date(now - 1800000 - (8 * 60 + 15) * 1000).toISOString(),
+                    inTime: new Date(now - 1800000).toISOString(),
+                    durationSeconds: 8 * 60 + 15,
+                    remark: ''
+                },
+                // Active break right now (started 4 mins ago)
+                {
+                    id: 'LOG-' + (now - 240000),
+                    empId: 'EMP004',
+                    empName: 'นางสาวณัฐพร ศรีสวัสดิ์',
+                    department: 'ฝ่ายควบคุมคุณภาพ (QC)',
+                    position: 'เจ้าหน้าที่ตรวจสอบคุณภาพ',
+                    outTime: new Date(now - 4 * 60000).toISOString(),
+                    inTime: null,
+                    durationSeconds: null,
+                    remark: ''
+                }
+            ];
+        }
+
+        let employees = JSON.parse(localStorage.getItem(STORAGE_KEYS.EMPLOYEES)) || DEFAULT_EMPLOYEES;
+        let scanLogs = JSON.parse(localStorage.getItem(STORAGE_KEYS.LOGS)) || createInitialLogs();
+        let admins = JSON.parse(localStorage.getItem(STORAGE_KEYS.ADMINS)) || DEFAULT_ADMINS;
+        let currentAdmin = JSON.parse(sessionStorage.getItem(STORAGE_KEYS.CURRENT_ADMIN)) || null;
+
+        function saveData() {
+            localStorage.setItem(STORAGE_KEYS.EMPLOYEES, JSON.stringify(employees));
+            localStorage.setItem(STORAGE_KEYS.LOGS, JSON.stringify(scanLogs));
+            localStorage.setItem(STORAGE_KEYS.ADMINS, JSON.stringify(admins));
+        }
+
+        // ---------------------------------------------------------------------
+        // 2. HELPER FUNCTIONS (TIME, STATUS COLORS, TOAST, CONFIRM MODAL)
+        // ---------------------------------------------------------------------
+        function updateLiveClock() {
+            const now = new Date();
+            const timeStr = now.toLocaleTimeString('th-TH', { hour12: false });
+            const dateStr = now.toLocaleDateString('th-TH', {
+                weekday: 'long',
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric'
+            });
+            document.getElementById('live-clock-time').textContent = timeStr;
+            document.getElementById('live-clock-date').textContent = dateStr;
+
+            // Update active break timers live every second
+            renderActiveBreaks();
+        }
+
+        function formatDateTimeThai(isoString) {
+            if (!isoString) return '-';
+            const d = new Date(isoString);
+            return d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) +
+                   ' (' + d.toLocaleDateString('th-TH', { day: '2-digit', month: '2-digit', year: '2-digit' }) + ')';
+        }
+
+        function formatDuration(totalSeconds) {
+            if (totalSeconds === null || totalSeconds === undefined) return '-';
+            const mins = Math.floor(totalSeconds / 60);
+            const secs = Math.floor(totalSeconds % 60);
+            return `${mins} นาที ${secs.toString().padStart(2, '0')} วินาที`;
+        }
+
+        function formatDurationShort(totalSeconds) {
+            const mins = Math.floor(totalSeconds / 60);
+            const secs = Math.floor(totalSeconds % 60);
+            return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+        }
+
+        /**
+         * Status Logic based on user requirement:
+         * - ต่ำกว่า 15 นาที (< 15 mins) = สีเขียว (Green)
+         * - เวลาที่กำหนด 15 นาที (= 15 mins, i.e., Math.floor(sec/60) === 15) = สีเหลือง (Yellow)
+         * - มากกว่า 15 นาที (> 15 mins, i.e., sec > 15*60 or > 959s? Let's use exact minute boundary:
+         *   < 900s (0-14:59) => Green
+         *   900s - 959s (15:00 - 15:59, i.e. 15 นาที) => Yellow
+         *   >= 960s (16:00+ or strictly > 15 mins) => Red.
+         *   Wait: If someone hits 15:00 exact (900s), it's Yellow; if 15:01+ (901s+), it's > 15 mins (Red) OR 15m window.
+         *   To make Yellow easy to see and accurate to "เวลาที่กำหนดสิบห้านาทีสถานะสีเหลือง มากกว่าสิบห้านาทีเป็นสีแดง ต่ำกว่าสิบห้านาทีเป็นสีเขียว":
+         *   Let's treat 15 minutes (900s to 959s, i.e., 15 นาที) as Yellow, < 900s as Green, and >= 960s (> 15 นาที) as Red!
+         */
+        function getDurationStatus(totalSeconds) {
+            if (totalSeconds < 15 * 60) {
+                return {
+                    key: 'green',
+                    label: 'ปกติ (< 15 นาที)',
+                    badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+                    dotClass: 'bg-emerald-500',
+                    rowClass: 'hover:bg-emerald-50/40',
+                    textClass: 'text-emerald-700'
+                };
+            } else if (totalSeconds >= 15 * 60 && totalSeconds < 16 * 60) {
+                return {
+                    key: 'yellow',
+                    label: 'ครบ 15 นาที',
+                    badgeClass: 'bg-amber-100 text-amber-800 border-amber-300',
+                    dotClass: 'bg-amber-500',
+                    rowClass: 'bg-amber-50/30 hover:bg-amber-50/60',
+                    textClass: 'text-amber-700'
+                };
+            } else {
+                return {
+                    key: 'red',
+                    label: 'เกินเวลา (> 15 นาที)',
+                    badgeClass: 'bg-rose-100 text-rose-800 border-rose-200',
+                    dotClass: 'bg-rose-500',
+                    rowClass: 'bg-rose-50/40 hover:bg-rose-50/70',
+                    textClass: 'text-rose-700'
+                };
+            }
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const colors = {
+                success: 'bg-slate-900 text-white border-emerald-500',
+                error: 'bg-rose-600 text-white border-rose-800',
+                warning: 'bg-amber-500 text-slate-950 border-amber-600',
+                info: 'bg-blue-600 text-white border-blue-800'
+            };
+            toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg border-l-4 text-sm font-medium transform transition-all duration-300 translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+            toast.innerHTML = `<span>${message}</span>`;
+            container.appendChild(toast);
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        let confirmCallback = null;
+        function openConfirmModal(title, message, onConfirm) {
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+            confirmCallback = onConfirm;
+            const modal = document.getElementById('confirm-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        document.getElementById('confirm-cancel-btn').onclick = () => {
+            const modal = document.getElementById('confirm-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            confirmCallback = null;
+        };
+
+        document.getElementById('confirm-ok-btn').onclick = () => {
+            const modal = document.getElementById('confirm-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            if (confirmCallback) confirmCallback();
+            confirmCallback = null;
+        };
+
+        // ---------------------------------------------------------------------
+        // 3. VIEW SWITCHING (MAIN SCANNER vs ADMIN LOGIN vs ADMIN BACKEND)
+        // ---------------------------------------------------------------------
+        function switchMainView(view) {
+            const mainView = document.getElementById('view-main');
+            const loginView = document.getElementById('view-admin-login');
+            const adminView = document.getElementById('view-admin-panel');
+            const navMainBtn = document.getElementById('nav-main-btn');
+            const navAdminBtn = document.getElementById('nav-admin-btn');
+
+            if (view === 'main') {
+                mainView.classList.remove('hidden');
+                loginView.classList.add('hidden');
+                loginView.classList.remove('flex');
+                adminView.classList.add('hidden');
+
+                navMainBtn.className = 'flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition bg-blue-600 text-white shadow';
+                navAdminBtn.className = 'flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition text-slate-300 hover:text-white';
+
+                renderAllMainViews();
+                setTimeout(() => document.getElementById('scanner-input').focus(), 100);
+            } else {
+                mainView.classList.add('hidden');
+                navAdminBtn.className = 'flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition bg-blue-600 text-white shadow';
+                navMainBtn.className = 'flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition text-slate-300 hover:text-white';
+
+                if (currentAdmin) {
+                    loginView.classList.add('hidden');
+                    loginView.classList.remove('flex');
+                    adminView.classList.remove('hidden');
+                    renderAdminDashboard();
+                } else {
+                    adminView.classList.add('hidden');
+                    loginView.classList.remove('hidden');
+                    loginView.classList.add('flex');
+                }
+            }
+            lucide.createIcons();
+        }
+
+        // ---------------------------------------------------------------------
+        // 4. BARCODE SCANNING LOGIC (1st Scan = OUT, 2nd Scan = IN)
+        // ---------------------------------------------------------------------
+        function triggerQuickScan(empId) {
+            const input = document.getElementById('scanner-input');
+            input.value = empId;
+            processEmployeeScan(empId);
+        }
+
+        function handleScanSubmit(e) {
+            e.preventDefault();
+            const input = document.getElementById('scanner-input');
+            const rawCode = input.value.trim().toUpperCase();
+            if (!rawCode) {
+                showToast('กรุณาสแกนหรือกรอกรหัสพนักงาน', 'warning');
+                input.focus();
+                return;
+            }
+            processEmployeeScan(rawCode);
+        }
+
+        function processEmployeeScan(empId) {
+            const input = document.getElementById('scanner-input');
+            const emp = employees.find(e => e.id.toUpperCase() === empId.toUpperCase());
+
+            if (!emp) {
+                showToast(`ไม่พบรหัสพนักงาน "${empId}" ในระบบ!`, 'error');
+                showScanFeedbackError(empId);
+                input.value = '';
+                input.focus();
+                return;
+            }
+
+            const now = new Date();
+            // Check if this employee currently has an active (unclosed) log
+            const activeLogIndex = scanLogs.findIndex(log => log.empId.toUpperCase() === emp.id.toUpperCase() && log.inTime === null);
+
+            if (activeLogIndex === -1) {
+                // 1st SCAN: Log OUT Time (เวลาออก)
+                const newLog = {
+                    id: 'LOG-' + Date.now(),
+                    empId: emp.id,
+                    empName: emp.name,
+                    department: emp.department,
+                    position: emp.position,
+                    outTime: now.toISOString(),
+                    inTime: null,
+                    durationSeconds: null,
+                    remark: ''
+                };
+                scanLogs.unshift(newLog);
+                saveData();
+                showScanFeedbackOut(emp, now);
+                showToast(`สแกนออกห้องน้ำ: ${emp.name} (${emp.id})`, 'info');
+            } else {
+                // 2nd SCAN: Log IN Time (เวลาเข้า)
+                const log = scanLogs[activeLogIndex];
+                const outDate = new Date(log.outTime);
+                const durationSeconds = Math.max(1, Math.floor((now - outDate) / 1000));
+
+                log.inTime = now.toISOString();
+                log.durationSeconds = durationSeconds;
+                saveData();
+
+                const status = getDurationStatus(durationSeconds);
+                showScanFeedbackIn(emp, outDate, now, durationSeconds, status);
+                showToast(`สแกนกลับเข้างาน: ${emp.name} (${formatDuration(durationSeconds)})`, status.key === 'red' ? 'error' : 'success');
+            }
+
+            input.value = '';
+            input.focus();
+            renderAllMainViews();
+        }
+
+        function showScanFeedbackError(empId) {
+            const box = document.getElementById('scan-feedback-box');
+            box.className = 'mt-5 rounded-xl p-4 border bg-rose-50 border-rose-200 text-rose-800';
+            box.innerHTML = `
+                <div class="flex items-center gap-2 font-bold text-sm">
+                    <i data-lucide="x-circle" class="w-5 h-5 text-rose-600"></i>
+                    <span>ไม่พบข้อมูลรหัสพนักงาน: ${empId}</span>
+                </div>
+                <p class="text-xs mt-1 text-rose-600">กรุณาตรวจสอบรหัสพนักงาน หรือเพิ่มข้อมูลพนักงานในระบบหลังบ้าน</p>
+            `;
+            box.classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function showScanFeedbackOut(emp, outDate) {
+            const box = document.getElementById('scan-feedback-box');
+            box.className = 'mt-5 rounded-xl p-4 border bg-blue-50 border-blue-200 text-slate-800';
+            box.innerHTML = `
+                <div class="flex items-center justify-between mb-1">
+                    <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-600 text-white">สแกนครั้งที่ 1 : ลงเวลาออก</span>
+                    <span class="text-xs font-semibold text-blue-700">${outDate.toLocaleTimeString('th-TH', { hour12: false })}</span>
+                </div>
+                <div class="font-bold text-base text-slate-900 mt-1">${emp.id} - ${emp.name}</div>
+                <div class="text-xs text-slate-600">แผนก: ${emp.department} | ตำแหน่ง: ${emp.position}</div>
+            `;
+            box.classList.remove('hidden');
+        }
+
+        function showScanFeedbackIn(emp, outDate, inDate, durationSeconds, status) {
+            const box = document.getElementById('scan-feedback-box');
+            const bgMap = {
+                green: 'bg-emerald-50 border-emerald-300',
+                yellow: 'bg-amber-50 border-amber-300',
+                red: 'bg-rose-50 border-rose-300'
+            };
+            box.className = `mt-5 rounded-xl p-4 border ${bgMap[status.key]}`;
+            box.innerHTML = `
+                <div class="flex items-center justify-between mb-1">
+                    <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-800 text-white">สแกนครั้งที่ 2 : ลงเวลาเข้า</span>
+                    <span class="px-2.5 py-0.5 rounded-full text-xs font-bold border ${status.badgeClass}">${status.label}</span>
+                </div>
+                <div class="font-bold text-base text-slate-900 mt-1">${emp.id} - ${emp.name}</div>
+                <div class="text-xs text-slate-600 mb-2">แผนก: ${emp.department} | ตำแหน่ง: ${emp.position}</div>
+                <div class="flex items-center justify-between pt-2 border-t border-slate-200/70 text-xs">
+                    <span>ออก: <b>${outDate.toLocaleTimeString('th-TH', { hour12: false })}</b> | เข้า: <b>${inDate.toLocaleTimeString('th-TH', { hour12: false })}</b></span>
+                    <span class="font-bold text-sm ${status.textClass}">รวม: ${formatDuration(durationSeconds)}</span>
+                </div>
+            `;
+            box.classList.remove('hidden');
+        }
+
+        // ---------------------------------------------------------------------
+        // 5. RENDER MAIN DASHBOARD (ACTIVE BREAKS, LEADERBOARD, LOGS)
+        // ---------------------------------------------------------------------
+        function renderAllMainViews() {
+            renderQuickScanButtons();
+            renderActiveBreaks();
+            renderLeaderboard();
+            renderPublicLogs();
+            lucide.createIcons();
+        }
+
+        function renderQuickScanButtons() {
+            const container = document.getElementById('quick-scan-buttons');
+            container.innerHTML = employees.slice(0, 8).map(emp => {
+                const isOut = scanLogs.some(l => l.empId === emp.id && l.inTime === null);
+                return `
+                    <button type="button" onclick="triggerQuickScan('${emp.id}')" 
+                        class="px-2.5 py-1 rounded-lg text-xs font-medium border transition flex items-center gap-1 ${
+                            isOut 
+                            ? 'bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100' 
+                            : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-blue-50 hover:border-blue-300'
+                        }">
+                        <span>${emp.id}</span>
+                        <span class="text-[10px] opacity-75">(${isOut ? 'สแกนเข้า' : 'สแกนออก'})</span>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function renderActiveBreaks() {
+            const activeLogs = scanLogs.filter(log => log.inTime === null);
+            document.getElementById('active-count-badge').textContent = `${activeLogs.length} คน`;
+            const container = document.getElementById('active-breaks-list');
+
+            if (activeLogs.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-8 text-slate-400 text-sm border border-dashed border-slate-200 rounded-xl">
+                        ไม่มีพนักงานเข้าห้องน้ำในขณะนี้
+                    </div>
+                `;
+                return;
+            }
+
+            const now = Date.now();
+            container.innerHTML = activeLogs.map(log => {
+                const outMs = new Date(log.outTime).getTime();
+                const elapsedSec = Math.max(0, Math.floor((now - outMs) / 1000));
+                const status = getDurationStatus(elapsedSec);
+
+                return `
+                    <div class="p-3.5 rounded-xl border ${status.badgeClass} bg-opacity-40 flex items-center justify-between gap-3 transition">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="font-bold text-xs px-2 py-0.5 bg-white/80 rounded text-slate-800">${log.empId}</span>
+                                <span class="font-bold text-sm text-slate-900">${log.empName}</span>
+                            </div>
+                            <div class="text-xs text-slate-600 mt-0.5">${log.department} • ${log.position}</div>
+                            <div class="text-[11px] text-slate-500 mt-1">
+                                เวลาออก: ${new Date(log.outTime).toLocaleTimeString('th-TH', { hour12: false })}
+                            </div>
+                        </div>
+                        <div class="text-right shrink-0">
+                            <div class="text-lg font-extrabold tabular-nums ${status.textClass}">
+                                ${formatDurationShort(elapsedSec)}
+                            </div>
+                            <span class="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/90 ${status.textClass}">
+                                ${status.label}
+                            </span>
+                            <button onclick="triggerQuickScan('${log.empId}')" class="mt-1.5 block w-full text-[11px] bg-slate-900 hover:bg-slate-700 text-white px-2.5 py-1 rounded-lg font-medium transition">
+                                สแกนเข้า
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function getRankedLeaderboardData() {
+            // Completed logs only, sorted descending by durationSeconds
+            const completed = scanLogs.filter(l => l.inTime !== null && l.durationSeconds !== null);
+            return [...completed].sort((a, b) => b.durationSeconds - a.durationSeconds);
+        }
+
+        function renderLeaderboard() {
+            const ranked = getRankedLeaderboardData();
+            const tbody = document.getElementById('leaderboard-tbody');
+
+            if (ranked.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-400">ยังไม่มีสถิติการเข้า-ออกที่เสร็จสมบูรณ์</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = ranked.map((log, index) => {
+                const rank = index + 1;
+                const status = getDurationStatus(log.durationSeconds);
+                let rankBadge = `<span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-slate-100 text-slate-700 font-bold text-xs">${rank}</span>`;
+                if (rank === 1) rankBadge = `<span class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-amber-400 text-slate-950 font-extrabold text-xs shadow-sm">1</span>`;
+                if (rank === 2) rankBadge = `<span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-slate-300 text-slate-900 font-bold text-xs">2</span>`;
+                if (rank === 3) rankBadge = `<span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-amber-600/80 text-white font-bold text-xs">3</span>`;
+
+                return `
+                    <tr class="${status.rowClass} transition">
+                        <td class="py-3 px-3 text-center">${rankBadge}</td>
+                        <td class="py-3 px-3 font-semibold text-slate-800">${log.empId}</td>
+                        <td class="py-3 px-3 font-medium text-slate-900">${log.empName}</td>
+                        <td class="py-3 px-3 text-xs text-slate-600">
+                            <div class="font-medium text-slate-700">${log.department}</div>
+                            <div>${log.position}</div>
+                        </td>
+                        <td class="py-3 px-3 text-right font-bold tabular-nums ${status.textClass}">
+                            ${formatDuration(log.durationSeconds)}
+                        </td>
+                        <td class="py-3 px-3 text-center">
+                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold border ${status.badgeClass}">
+                                <span class="w-2 h-2 rounded-full ${status.dotClass}"></span>
+                                ${status.key === 'green' ? 'ต่ำกว่า 15 น.' : status.key === 'yellow' ? '15 นาที' : 'เกิน 15 น.'}
+                            </span>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function renderPublicLogs() {
+            const keyword = (document.getElementById('public-log-search').value || '').toLowerCase();
+            const filtered = scanLogs.filter(l =>
+                l.empId.toLowerCase().includes(keyword) ||
+                l.empName.toLowerCase().includes(keyword) ||
+                l.department.toLowerCase().includes(keyword)
+            );
+
+            const tbody = document.getElementById('public-logs-tbody');
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-400">ไม่พบข้อมูลการสแกน</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(log => {
+                const isCompleted = log.inTime !== null;
+                const status = isCompleted ? getDurationStatus(log.durationSeconds) : null;
+
+                return `
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="py-2.5 px-3">
+                            <div class="font-semibold text-slate-900 text-xs">${log.empId} - ${log.empName}</div>
+                            <div class="text-[11px] text-slate-500">${log.department} • ${log.position}</div>
+                        </td>
+                        <td class="py-2.5 px-3 text-xs text-slate-700 tabular-nums">${formatDateTimeThai(log.outTime)}</td>
+                        <td class="py-2.5 px-3 text-xs text-slate-700 tabular-nums">${isCompleted ? formatDateTimeThai(log.inTime) : '<span class="text-amber-600 font-semibold">ยังไม่กลับเข้างาน</span>'}</td>
+                        <td class="py-2.5 px-3 text-right text-xs font-bold tabular-nums ${status ? status.textClass : 'text-amber-600'}">
+                            ${isCompleted ? formatDuration(log.durationSeconds) : 'กำลังจับเวลา...'}
+                        </td>
+                        <td class="py-2.5 px-3 text-center">
+                            ${isCompleted 
+                                ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${status.badgeClass}">
+                                     <span class="w-1.5 h-1.5 rounded-full ${status.dotClass}"></span>
+                                     ${status.key === 'green' ? 'สีเขียว (<15น.)' : status.key === 'yellow' ? 'สีเหลือง (15น.)' : 'สีแดง (>15น.)'}
+                                   </span>`
+                                : `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-100 text-blue-700">กำลังเข้าห้องน้ำ</span>`
+                            }
+                        </td>
+                        <td class="py-2.5 px-3 text-xs text-slate-600 max-w-[160px] truncate" title="${log.remark || ''}">
+                            ${log.remark || '-'}
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // ---------------------------------------------------------------------
+        // 6. ADMIN AUTHENTICATION & PASSWORD CHANGE
+        // ---------------------------------------------------------------------
+        function fillDemoAdmin() {
+            document.getElementById('login-username').value = 'admin';
+            document.getElementById('login-password').value = '1234';
+        }
+
+        function handleAdminLogin(e) {
+            e.preventDefault();
+            const user = document.getElementById('login-username').value.trim();
+            const pass = document.getElementById('login-password').value.trim();
+
+            const found = admins.find(a => a.username === user && a.password === pass);
+            if (!found) {
+                showToast('Username หรือ Password ไม่ถูกต้อง!', 'error');
+                return;
+            }
+
+            currentAdmin = found;
+            sessionStorage.setItem(STORAGE_KEYS.CURRENT_ADMIN, JSON.stringify(currentAdmin));
+            showToast(`ยินดีต้อนรับคุณ ${currentAdmin.name}`, 'success');
+            switchMainView('admin');
+        }
+
+        function handleAdminLogout() {
+            currentAdmin = null;
+            sessionStorage.removeItem(STORAGE_KEYS.CURRENT_ADMIN);
+            showToast('ออกจากระบบหลังบ้านเรียบร้อยแล้ว', 'info');
+            switchMainView('main');
+        }
+
+        function openChangePasswordModal() {
+            document.getElementById('old-password-input').value = '';
+            document.getElementById('new-password-input').value = '';
+            document.getElementById('confirm-new-password-input').value = '';
+            const modal = document.getElementById('change-pass-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeChangePasswordModal() {
+            const modal = document.getElementById('change-pass-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function handleChangePassword(e) {
+            e.preventDefault();
+            if (!currentAdmin) return;
+            const oldPass = document.getElementById('old-password-input').value;
+            const newPass = document.getElementById('new-password-input').value;
+            const confirmPass = document.getElementById('confirm-new-password-input').value;
+
+            if (oldPass !== currentAdmin.password) {
+                showToast('รหัสผ่านเดิมไม่ถูกต้อง', 'error');
+                return;
+            }
+            if (newPass.length < 4) {
+                showToast('รหัสผ่านใหม่ต้องมีอย่างน้อย 4 ตัวอักษร', 'warning');
+                return;
+            }
+            if (newPass !== confirmPass) {
+                showToast('ยืนยันรหัสผ่านใหม่ไม่ตรงกัน', 'error');
+                return;
+            }
+
+            const idx = admins.findIndex(a => a.username === currentAdmin.username);
+            if (idx !== -1) {
+                admins[idx].password = newPass;
+                currentAdmin.password = newPass;
+                saveData();
+                sessionStorage.setItem(STORAGE_KEYS.CURRENT_ADMIN, JSON.stringify(currentAdmin));
+                showToast('เปลี่ยนรหัสผ่านสำเร็จ!', 'success');
+                closeChangePasswordModal();
+                renderAdminAccounts();
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // 7. ADMIN BACKEND DASHBOARD & PERMISSIONS ENFORCEMENT
+        // ---------------------------------------------------------------------
+        function switchAdminTab(tabName) {
+            const tabs = ['logs', 'employees', 'admins'];
+            tabs.forEach(t => {
+                const btn = document.getElementById(`admin-tab-${t}`);
+                const content = document.getElementById(`admin-content-${t}`);
+                if (t === tabName) {
+                    btn.className = 'px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2 bg-slate-900 text-white shadow-sm transition';
+                    content.classList.remove('hidden');
+                } else {
+                    btn.className = 'px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2 bg-white text-slate-600 border border-slate-200 hover:bg-slate-50 transition';
+                    content.classList.add('hidden');
+                }
+            });
+            lucide.createIcons();
+        }
+
+        function renderAdminDashboard() {
+            if (!currentAdmin) return;
+            const perms = currentAdmin.permissions;
+
+            document.getElementById('admin-welcome-name').textContent = currentAdmin.name;
+            document.getElementById('admin-role-badge').textContent = currentAdmin.isSuper ? 'Super Admin' : 'Staff Admin';
+
+            const activePermLabels = [];
+            if (perms.editTime) activePermLabels.push('แก้ไขเวลา');
+            if (perms.addRemark) activePermLabels.push('เพิ่มหมายเหตุ');
+            if (perms.deleteLogs) activePermLabels.push('ลบประวัติ');
+            if (perms.manageEmployees) activePermLabels.push('จัดการพนักงาน');
+            if (perms.manageAdmins) activePermLabels.push('จัดการแอดมิน');
+            document.getElementById('admin-permissions-summary').textContent =
+                'สิทธิ์ที่ได้รับ: ' + (activePermLabels.length ? activePermLabels.join(' • ') : 'ดูข้อมูลอย่างเดียว');
+
+            // Toggle visibility/availability based on permissions
+            const clearAllBtn = document.getElementById('btn-clear-all-logs');
+            clearAllBtn.style.display = perms.deleteLogs ? 'inline-flex' : 'none';
+
+            renderAdminLogs();
+            renderAdminEmployees();
+            renderAdminAccounts();
+            lucide.createIcons();
+        }
+
+        // --- TAB 1: ADMIN LOGS MANAGEMENT ---
+        function renderAdminLogs() {
+            const filter = document.getElementById('admin-log-filter').value;
+            const perms = currentAdmin.permissions;
+
+            const filtered = scanLogs.filter(log => {
+                if (filter === 'all') return true;
+                if (filter === 'active') return log.inTime === null;
+                if (log.inTime === null) return false;
+                const status = getDurationStatus(log.durationSeconds);
+                return status.key === filter;
+            });
+
+            const tbody = document.getElementById('admin-logs-tbody');
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="9" class="py-8 text-center text-slate-400">ไม่พบรายการบันทึกตามเงื่อนไขที่เลือก</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(log => {
+                const isCompleted = log.inTime !== null;
+                const status = isCompleted ? getDurationStatus(log.durationSeconds) : null;
+                const isOvertime = isCompleted && status.key === 'red';
+
+                return `
+                    <tr class="${isOvertime ? 'bg-rose-50/40' : 'hover:bg-slate-50'} transition">
+                        <td class="py-3 px-3 font-bold text-slate-800">${log.empId}</td>
+                        <td class="py-3 px-3 font-medium text-slate-900">${log.empName}</td>
+                        <td class="py-3 px-3 text-xs text-slate-600">
+                            <div>${log.department}</div>
+                            <div class="text-slate-400">${log.position}</div>
+                        </td>
+                        <td class="py-3 px-3 text-xs tabular-nums">${formatDateTimeThai(log.outTime)}</td>
+                        <td class="py-3 px-3 text-xs tabular-nums">${isCompleted ? formatDateTimeThai(log.inTime) : '<span class="text-amber-600 font-semibold">กำลังเข้าห้องน้ำ</span>'}</td>
+                        <td class="py-3 px-3 text-right text-xs font-bold tabular-nums ${status ? status.textClass : 'text-amber-600'}">
+                            ${isCompleted ? formatDuration(log.durationSeconds) : '-'}
+                        </td>
+                        <td class="py-3 px-3 text-center">
+                            ${isCompleted 
+                                ? `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${status.badgeClass}">
+                                     ${status.key === 'green' ? 'สีเขียว' : status.key === 'yellow' ? 'สีเหลือง' : 'สีแดง'}
+                                   </span>`
+                                : `<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-700">กำลังใช้งาน</span>`
+                            }
+                        </td>
+                        <td class="py-3 px-3 text-xs max-w-[200px]">
+                            ${log.remark 
+                                ? `<span class="text-slate-800 font-medium">${log.remark}</span>` 
+                                : (isOvertime ? '<span class="text-rose-500 italic">เกินเวลา (ยังไม่มีหมายเหตุ)</span>' : '<span class="text-slate-400">-</span>')
+                            }
+                        </td>
+                        <td class="py-3 px-3 text-center">
+                            <div class="inline-flex items-center gap-1.5">
+                                ${(perms.editTime || perms.addRemark) ? `
+                                    <button onclick="openEditLogModal('${log.id}')" title="แก้ไขเวลา / เพิ่มหมายเหตุ" class="p-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 transition">
+                                        <i data-lucide="edit-3" class="w-4 h-4"></i>
+                                    </button>
+                                ` : ''}
+                                ${perms.deleteLogs ? `
+                                    <button onclick="confirmDeleteSingleLog('${log.id}')" title="ลบรายการนี้" class="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 transition">
+                                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                    </button>
+                                ` : ''}
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+            lucide.createIcons();
+        }
+
+        function toLocalDatetimeInputValue(isoString) {
+            if (!isoString) return '';
+            const d = new Date(isoString);
+            const pad = n => n.toString().padStart(2, '0');
+            return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+        }
+
+        function openEditLogModal(logId) {
+            const log = scanLogs.find(l => l.id === logId);
+            if (!log) return;
+
+            const perms = currentAdmin.permissions;
+            document.getElementById('edit-log-id').value = log.id;
+            document.getElementById('edit-log-emp-info').textContent = `${log.empId} - ${log.empName}`;
+            document.getElementById('edit-log-emp-dept').textContent = `แผนก: ${log.department} | ตำแหน่ง: ${log.position}`;
+
+            const outInput = document.getElementById('edit-log-out');
+            const inInput = document.getElementById('edit-log-in');
+            const remarkInput = document.getElementById('edit-log-remark');
+
+            outInput.value = toLocalDatetimeInputValue(log.outTime);
+            inInput.value = log.inTime ? toLocalDatetimeInputValue(log.inTime) : '';
+            remarkInput.value = log.remark || '';
+
+            outInput.disabled = !perms.editTime;
+            inInput.disabled = !perms.editTime;
+            remarkInput.disabled = !perms.addRemark;
+
+            const modal = document.getElementById('edit-log-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeEditLogModal() {
+            const modal = document.getElementById('edit-log-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function handleUpdateScanLog(e) {
+            e.preventDefault();
+            const logId = document.getElementById('edit-log-id').value;
+            const log = scanLogs.find(l => l.id === logId);
+            if (!log) return;
+
+            const perms = currentAdmin.permissions;
+            if (perms.editTime) {
+                const newOutVal = document.getElementById('edit-log-out').value;
+                const newInVal = document.getElementById('edit-log-in').value;
+
+                if (!newOutVal) {
+                    showToast('กรุณาระบุเวลาออก', 'error');
+                    return;
+                }
+                const outDate = new Date(newOutVal);
+                log.outTime = outDate.toISOString();
+
+                if (newInVal) {
+                    const inDate = new Date(newInVal);
+                    if (inDate < outDate) {
+                        showToast('เวลาเข้าต้องไม่น้อยกว่าเวลาออก!', 'error');
+                        return;
+                    }
+                    log.inTime = inDate.toISOString();
+                    log.durationSeconds = Math.floor((inDate - outDate) / 1000);
+                } else {
+                    log.inTime = null;
+                    log.durationSeconds = null;
+                }
+            }
+
+            if (perms.addRemark) {
+                log.remark = document.getElementById('edit-log-remark').value.trim();
+            }
+
+            saveData();
+            closeEditLogModal();
+            renderAdminLogs();
+            renderAllMainViews();
+            showToast('บันทึกการแก้ไขข้อมูลเรียบร้อยแล้ว', 'success');
+        }
+
+        function confirmDeleteSingleLog(logId) {
+            if (!currentAdmin.permissions.deleteLogs) {
+                showToast('คุณไม่มีสิทธิ์ลบข้อมูลการสแกน', 'error');
+                return;
+            }
+            openConfirmModal(
+                'ลบรายการบันทึกเวลา',
+                'คุณต้องการลบรายการบันทึกการสแกนเข้า-ออกนี้ใช่หรือไม่?',
+                () => {
+                    scanLogs = scanLogs.filter(l => l.id !== logId);
+                    saveData();
+                    renderAdminLogs();
+                    renderAllMainViews();
+                    showToast('ลบรายการบันทึกเรียบร้อยแล้ว', 'success');
+                }
+            );
+        }
+
+        function confirmClearAllLogs() {
+            if (!currentAdmin.permissions.deleteLogs) {
+                showToast('คุณไม่มีสิทธิ์ลบประวัติการสแกนทั้งหมด', 'error');
+                return;
+            }
+            openConfirmModal(
+                'ลบประวัติการสแกนทั้งหมด',
+                'คำเตือน: ข้อมูลบันทึกเวลาเข้า-ออกห้องน้ำทั้งหมดจะถูกลบอย่างถาวร คุณแน่ใจหรือไม่?',
+                () => {
+                    scanLogs = [];
+                    saveData();
+                    renderAdminLogs();
+                    renderAllMainViews();
+                    showToast('ลบประวัติการสแกนทั้งหมดเรียบร้อยแล้ว', 'success');
+                }
+            );
+        }
+
+        // --- TAB 2: EMPLOYEE MANAGEMENT & BULK IMPORT ---
+        function renderAdminEmployees() {
+            const keyword = (document.getElementById('admin-emp-search').value || '').toLowerCase();
+            const perms = currentAdmin.permissions;
+            const filtered = employees.filter(e =>
+                e.id.toLowerCase().includes(keyword) ||
+                e.name.toLowerCase().includes(keyword) ||
+                e.department.toLowerCase().includes(keyword) ||
+                e.position.toLowerCase().includes(keyword)
+            );
+
+            document.getElementById('total-emp-count').textContent = employees.length;
+            const tbody = document.getElementById('admin-employees-tbody');
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-slate-400">ไม่พบรายชื่อพนักงาน</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(emp => `
+                <tr class="hover:bg-slate-50 transition">
+                    <td class="py-3 px-3 font-bold text-slate-800">${emp.id}</td>
+                    <td class="py-3 px-3 font-medium text-slate-900">${emp.name}</td>
+                    <td class="py-3 px-3 text-xs text-slate-600">${emp.department}</td>
+                    <td class="py-3 px-3 text-xs text-slate-600">${emp.position}</td>
+                    <td class="py-3 px-3 text-center">
+                        ${perms.manageEmployees ? `
+                            <div class="inline-flex items-center gap-1.5">
+                                <button onclick="editEmployee('${emp.id}')" title="แก้ไขข้อมูล" class="p-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100">
+                                    <i data-lucide="edit-2" class="w-4 h-4"></i>
+                                </button>
+                                <button onclick="deleteEmployee('${emp.id}')" title="ลบพนักงาน" class="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        ` : '<span class="text-xs text-slate-400">ไม่มีสิทธิ์แก้ไข</span>'}
+                    </td>
+                </tr>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        function handleSaveEmployee(e) {
+            e.preventDefault();
+            if (!currentAdmin.permissions.manageEmployees) {
+                showToast('คุณไม่มีสิทธิ์จัดการข้อมูลพนักงาน', 'error');
+                return;
+            }
+
+            const origId = document.getElementById('emp-edit-original-id').value;
+            const id = document.getElementById('emp-id').value.trim().toUpperCase();
+            const name = document.getElementById('emp-name').value.trim();
+            const department = document.getElementById('emp-dept').value.trim();
+            const position = document.getElementById('emp-pos').value.trim();
+
+            if (origId) {
+                // Edit mode
+                if (origId !== id && employees.some(emp => emp.id === id)) {
+                    showToast(`รหัสพนักงาน ${id} มีอยู่ในระบบแล้ว`, 'error');
+                    return;
+                }
+                const idx = employees.findIndex(emp => emp.id === origId);
+                if (idx !== -1) {
+                    employees[idx] = { id, name, department, position };
+                    // Also update historical logs for consistency
+                    scanLogs.forEach(log => {
+                        if (log.empId === origId) {
+                            log.empId = id;
+                            log.empName = name;
+                            log.department = department;
+                            log.position = position;
+                        }
+                    });
+                }
+                showToast('แก้ไขข้อมูลพนักงานสำเร็จ', 'success');
+            } else {
+                // Add new mode
+                if (employees.some(emp => emp.id === id)) {
+                    showToast(`รหัสพนักงาน ${id} ซ้ำกับที่มีอยู่ในระบบ`, 'error');
+                    return;
+                }
+                employees.push({ id, name, department, position });
+                showToast(`เพิ่มพนักงาน ${name} (${id}) เรียบร้อยแล้ว`, 'success');
+            }
+
+            saveData();
+            resetEmployeeForm();
+            renderAdminEmployees();
+            renderAllMainViews();
+        }
+
+        function editEmployee(empId) {
+            const emp = employees.find(e => e.id === empId);
+            if (!emp) return;
+
+            document.getElementById('emp-form-title').textContent = `แก้ไขข้อมูลพนักงาน (${emp.id})`;
+            document.getElementById('emp-edit-original-id').value = emp.id;
+            document.getElementById('emp-id').value = emp.id;
+            document.getElementById('emp-name').value = emp.name;
+            document.getElementById('emp-dept').value = emp.department;
+            document.getElementById('emp-pos').value = emp.position;
+            document.getElementById('btn-save-emp').textContent = 'อัปเดตข้อมูลพนักงาน';
+            document.getElementById('btn-cancel-emp-edit').classList.remove('hidden');
+        }
+
+        function resetEmployeeForm() {
+            document.getElementById('emp-form-title').textContent = 'เพิ่มข้อมูลพนักงานใหม่';
+            document.getElementById('emp-edit-original-id').value = '';
+            document.getElementById('employee-form').reset();
+            document.getElementById('btn-save-emp').textContent = 'บันทึกข้อมูลพนักงาน';
+            document.getElementById('btn-cancel-emp-edit').classList.add('hidden');
+        }
+
+        function deleteEmployee(empId) {
+            openConfirmModal(
+                'ลบข้อมูลพนักงาน',
+                `ต้องการลบข้อมูลพนักงานรหัส ${empId} ออกจากระบบใช่หรือไม่?`,
+                () => {
+                    employees = employees.filter(e => e.id !== empId);
+                    saveData();
+                    renderAdminEmployees();
+                    renderAllMainViews();
+                    showToast('ลบข้อมูลพนักงานเรียบร้อยแล้ว', 'success');
+                }
+            );
+        }
+
+        function handleEmployeeFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                document.getElementById('emp-bulk-text').value = e.target.result;
+                showToast('อ่านไฟล์เรียบร้อย กดปุ่ม "นำเข้าข้อมูลพนักงานทั้งหมด" เพื่อบันทึก', 'info');
+            };
+            reader.readAsText(file, 'UTF-8');
+        }
+
+        function handleBulkImportEmployees() {
+            if (!currentAdmin.permissions.manageEmployees) {
+                showToast('คุณไม่มีสิทธิ์นำเข้าข้อมูลพนักงาน', 'error');
+                return;
+            }
+            const rawText = document.getElementById('emp-bulk-text').value.trim();
+            if (!rawText) {
+                showToast('กรุณาเลือกไฟล์ CSV หรือวางข้อมูลพนักงานก่อนนำเข้า', 'warning');
+                return;
+            }
+
+            const lines = rawText.split(/\r?\n/);
+            let addedCount = 0;
+            let updatedCount = 0;
+
+            lines.forEach(line => {
+                const trimmed = line.trim();
+                if (!trimmed) return;
+                // Skip header row if present
+                if (trimmed.startsWith('รหัสพนักงาน') || trimmed.toLowerCase().startsWith('id,')) return;
+
+                const parts = trimmed.split(',').map(p => p.trim().replace(/^"|"$/g, ''));
+                if (parts.length >= 4) {
+                    const [rawId, name, department, position] = parts;
+                    const id = rawId.toUpperCase();
+                    if (!id || !name) return;
+
+                    const existingIdx = employees.findIndex(e => e.id === id);
+                    if (existingIdx !== -1) {
+                        employees[existingIdx] = { id, name, department, position };
+                        updatedCount++;
+                    } else {
+                        employees.push({ id, name, department, position });
+                        addedCount++;
+                    }
+                }
+            });
+
+            saveData();
+            document.getElementById('emp-bulk-text').value = '';
+            document.getElementById('emp-csv-file').value = '';
+            renderAdminEmployees();
+            renderAllMainViews();
+            showToast(`นำเข้าสำเร็จ: เพิ่มใหม่ ${addedCount} คน, อัปเดต ${updatedCount} คน`, 'success');
+        }
+
+        function downloadEmployeeTemplate() {
+            const csvContent = "\uFEFFรหัสพนักงาน,ชื่อ-นามสกุล,แผนก,ตำแหน่ง\nEMP006,นางสาวพิมพ์ชนก ใจดี,ฝ่ายขาย,พนักงานขาย\nEMP007,นายวรพล มั่นคง,ฝ่ายไอที,ผู้ดูแลระบบเครือข่าย";
+            triggerCsvDownload(csvContent, 'template_employees.csv');
+        }
+
+        // --- TAB 3: ADMIN & PERMISSIONS MANAGEMENT ---
+        function renderAdminAccounts() {
+            const perms = currentAdmin.permissions;
+            const tbody = document.getElementById('admin-accounts-tbody');
+
+            tbody.innerHTML = admins.map(adm => {
+                const p = adm.permissions;
+                const badges = [];
+                if (p.editTime) badges.push('<span class="px-2 py-0.5 bg-blue-50 text-blue-700 rounded text-[11px]">แก้ไขเวลา</span>');
+                if (p.addRemark) badges.push('<span class="px-2 py-0.5 bg-amber-50 text-amber-700 rounded text-[11px]">เพิ่มหมายเหตุ</span>');
+                if (p.deleteLogs) badges.push('<span class="px-2 py-0.5 bg-rose-50 text-rose-700 rounded text-[11px]">ลบประวัติ</span>');
+                if (p.manageEmployees) badges.push('<span class="px-2 py-0.5 bg-emerald-50 text-emerald-700 rounded text-[11px]">จัดการพนักงาน</span>');
+                if (p.manageAdmins) badges.push('<span class="px-2 py-0.5 bg-purple-50 text-purple-700 rounded text-[11px]">จัดการแอดมิน</span>');
+
+                return `
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="py-3 px-3 font-bold text-slate-900">
+                            ${adm.username}
+                            ${adm.isSuper ? '<span class="ml-1 text-[10px] px-1.5 py-0.5 bg-slate-800 text-white rounded">หลัก</span>' : ''}
+                        </td>
+                        <td class="py-3 px-3 text-xs">
+                            <div class="font-semibold text-slate-800">${adm.name}</div>
+                            <div class="text-slate-400">รหัสพนักงาน: ${adm.empId || '-'}</div>
+                        </td>
+                        <td class="py-3 px-3">
+                            <div class="flex flex-wrap gap-1">${badges.join('') || '<span class="text-xs text-slate-400">ดูข้อมูลอย่างเดียว</span>'}</div>
+                        </td>
+                        <td class="py-3 px-3 text-center">
+                            ${perms.manageAdmins ? `
+                                <div class="inline-flex items-center gap-1.5">
+                                    <button onclick="editAdminAccount('${adm.username}')" title="แก้ไขสิทธิ์ / รหัสผ่าน" class="p-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100">
+                                        <i data-lucide="edit-2" class="w-4 h-4"></i>
+                                    </button>
+                                    ${!adm.isSuper ? `
+                                        <button onclick="deleteAdminAccount('${adm.username}')" title="ลบแอดมิน" class="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100">
+                                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                        </button>
+                                    ` : ''}
+                                </div>
+                            ` : '<span class="text-xs text-slate-400">ไม่มีสิทธิ์</span>'}
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+            lucide.createIcons();
+        }
+
+        function handleSaveAdminAccount(e) {
+            e.preventDefault();
+            if (!currentAdmin.permissions.manageAdmins) {
+                showToast('คุณไม่มีสิทธิ์จัดการผู้ดูแลระบบ', 'error');
+                return;
+            }
+
+            const editUser = document.getElementById('edit-admin-username').value;
+            const username = document.getElementById('new-admin-user').value.trim();
+            const password = document.getElementById('new-admin-pass').value.trim();
+            const name = document.getElementById('new-admin-name').value.trim();
+            const empId = document.getElementById('new-admin-empid').value.trim().toUpperCase();
+
+            const permissions = {
+                editTime: document.getElementById('perm-editTime').checked,
+                addRemark: document.getElementById('perm-addRemark').checked,
+                deleteLogs: document.getElementById('perm-deleteLogs').checked,
+                manageEmployees: document.getElementById('perm-manageEmployees').checked,
+                manageAdmins: document.getElementById('perm-manageAdmins').checked
+            };
+
+            if (editUser) {
+                const idx = admins.findIndex(a => a.username === editUser);
+                if (idx !== -1) {
+                    admins[idx] = {
+                        ...admins[idx],
+                        username,
+                        password,
+                        name,
+                        empId,
+                        permissions
+                    };
+                    if (currentAdmin.username === editUser) {
+                        currentAdmin = admins[idx];
+                        sessionStorage.setItem(STORAGE_KEYS.CURRENT_ADMIN, JSON.stringify(currentAdmin));
+                        renderAdminDashboard();
+                    }
+                }
+                showToast('อัปเดตข้อมูลและสิทธิ์แอดมินเรียบร้อยแล้ว', 'success');
+            } else {
+                if (admins.some(a => a.username.toLowerCase() === username.toLowerCase())) {
+                    showToast(`Username "${username}" มีผู้ใช้งานแล้ว`, 'error');
+                    return;
+                }
+                admins.push({
+                    username,
+                    password,
+                    name,
+                    empId,
+                    isSuper: false,
+                    permissions
+                });
+                showToast(`เพิ่มผู้ดูแลระบบ "${username}" สำเร็จ`, 'success');
+            }
+
+            saveData();
+            resetAdminAccountForm();
+            renderAdminAccounts();
+        }
+
+        function editAdminAccount(username) {
+            const adm = admins.find(a => a.username === username);
+            if (!adm) return;
+
+            document.getElementById('admin-form-title').textContent = `แก้ไขสิทธิ์แอดมิน (${adm.username})`;
+            document.getElementById('edit-admin-username').value = adm.username;
+            document.getElementById('new-admin-user').value = adm.username;
+            document.getElementById('new-admin-user').disabled = adm.isSuper;
+            document.getElementById('new-admin-pass').value = adm.password;
+            document.getElementById('new-admin-name').value = adm.name;
+            document.getElementById('new-admin-empid').value = adm.empId || '';
+
+            document.getElementById('perm-editTime').checked = adm.permissions.editTime;
+            document.getElementById('perm-addRemark').checked = adm.permissions.addRemark;
+            document.getElementById('perm-deleteLogs').checked = adm.permissions.deleteLogs;
+            document.getElementById('perm-manageEmployees').checked = adm.permissions.manageEmployees;
+            document.getElementById('perm-manageAdmins').checked = adm.permissions.manageAdmins;
+
+            document.getElementById('btn-save-admin-account').textContent = 'อัปเดตสิทธิ์แอดมิน';
+            document.getElementById('btn-cancel-admin-edit').classList.remove('hidden');
+        }
+
+        function resetAdminAccountForm() {
+            document.getElementById('admin-form-title').textContent = 'เพิ่มผู้ดูแลระบบ & กำหนดสิทธิ์';
+            document.getElementById('edit-admin-username').value = '';
+            document.getElementById('new-admin-user').disabled = false;
+            document.getElementById('admin-account-form').reset();
+            document.getElementById('btn-save-admin-account').textContent = 'บันทึกข้อมูลแอดมิน';
+            document.getElementById('btn-cancel-admin-edit').classList.add('hidden');
+        }
+
+        function deleteAdminAccount(username) {
+            if (username === currentAdmin.username) {
+                showToast('ไม่สามารถลบบัญชีที่กำลังใช้งานอยู่ได้', 'error');
+                return;
+            }
+            openConfirmModal(
+                'ลบผู้ดูแลระบบ',
+                `ต้องการลบบัญชีแอดมิน "${username}" ใช่หรือไม่?`,
+                () => {
+                    admins = admins.filter(a => a.username !== username);
+                    saveData();
+                    renderAdminAccounts();
+                    showToast('ลบบัญชีผู้ดูแลระบบเรียบร้อยแล้ว', 'success');
+                }
+            );
+        }
+
+        // ---------------------------------------------------------------------
+        // 8. EXCEL (.CSV WITH UTF-8 BOM) EXPORT FUNCTIONS FOR ALL SECTIONS
+        // ---------------------------------------------------------------------
+        function triggerCsvDownload(csvString, filename) {
+            const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.setAttribute('download', filename);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+            showToast(`ส่งออกไฟล์ ${filename} เรียบร้อยแล้ว`, 'success');
+        }
+
+        function escapeCsvCell(val) {
+            if (val === null || val === undefined) return '""';
+            const str = String(val).replace(/"/g, '""');
+            return `"${str}"`;
+        }
+
+        function exportLeaderboardExcel() {
+            const ranked = getRankedLeaderboardData();
+            const headers = ['อันดับ', 'รหัสพนักงาน', 'ชื่อ-นามสกุล', 'แผนก', 'ตำแหน่ง', 'ระยะเวลา (วินาที)', 'ระยะเวลาที่แสดง', 'สถานะ'];
+            const rows = ranked.map((log, idx) => {
+                const status = getDurationStatus(log.durationSeconds);
+                return [
+                    idx + 1,
+                    log.empId,
+                    log.empName,
+                    log.department,
+                    log.position,
+                    log.durationSeconds,
+                    formatDuration(log.durationSeconds),
+                    status.label
+                ].map(escapeCsvCell).join(',');
+            });
+            const csv = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+            triggerCsvDownload(csv, `อันดับเข้าห้องน้ำนาน_${new Date().toISOString().slice(0,10)}.csv`);
+        }
+
+        function exportLogsExcel() {
+            const headers = ['รหัสพนักงาน', 'ชื่อ-นามสกุล', 'แผนก', 'ตำแหน่ง', 'เวลาออก', 'เวลาเข้า', 'ระยะเวลา (นาที:วินาที)', 'สถานะ', 'หมายเหตุ'];
+            const rows = scanLogs.map(log => {
+                const isCompleted = log.inTime !== null;
+                const status = isCompleted ? getDurationStatus(log.durationSeconds).label : 'กำลังเข้าห้องน้ำ';
+                return [
+                    log.empId,
+                    log.empName,
+                    log.department,
+                    log.position,
+                    formatDateTimeThai(log.outTime),
+                    isCompleted ? formatDateTimeThai(log.inTime) : 'ยังไม่กลับเข้างาน',
+                    isCompleted ? formatDuration(log.durationSeconds) : '-',
+                    status,
+                    log.remark || ''
+                ].map(escapeCsvCell).join(',');
+            });
+            const csv = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+            triggerCsvDownload(csv, `บันทึกเวลาเข้าออกห้องน้ำ_${new Date().toISOString().slice(0,10)}.csv`);
+        }
+
+        function exportEmployeesExcel() {
+            const headers = ['รหัสพนักงาน', 'ชื่อ-นามสกุล', 'แผนก', 'ตำแหน่ง'];
+            const rows = employees.map(e => [e.id, e.name, e.department, e.position].map(escapeCsvCell).join(','));
+            const csv = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+            triggerCsvDownload(csv, `รายชื่อพนักงาน_${new Date().toISOString().slice(0,10)}.csv`);
+        }
+
+        function exportAdminsExcel() {
+            const headers = ['Username', 'ชื่อผู้ดูแล', 'รหัสพนักงานอ้างอิง', 'แก้ไขเวลา', 'เพิ่มหมายเหตุ', 'ลบประวัติ', 'จัดการพนักงาน', 'จัดการแอดมิน'];
+            const rows = admins.map(a => [
+                a.username,
+                a.name,
+                a.empId || '-',
+                a.permissions.editTime ? 'ได้' : 'ไม่ได้',
+                a.permissions.addRemark ? 'ได้' : 'ไม่ได้',
+                a.permissions.deleteLogs ? 'ได้' : 'ไม่ได้',
+                a.permissions.manageEmployees ? 'ได้' : 'ไม่ได้',
+                a.permissions.manageAdmins ? 'ได้' : 'ไม่ได้'
+            ].map(escapeCsvCell).join(','));
+            const csv = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+            triggerCsvDownload(csv, `รายชื่อผู้ดูแลระบบ_${new Date().toISOString().slice(0,10)}.csv`);
+        }
+
+        // ---------------------------------------------------------------------
+        // 9. INITIALIZE ON WINDOW LOAD
+        // ---------------------------------------------------------------------
+        window.onload = function () {
+            lucide.createIcons();
+            updateLiveClock();
+            setInterval(updateLiveClock, 1000);
+            renderAllMainViews();
+            document.getElementById('scanner-input').focus();
+        };
+    </script>
+</body>
+</html>
