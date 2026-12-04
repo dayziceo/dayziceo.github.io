@@ -902,7 +902,7 @@
          *   900s - 959s (15:00 - 15:59, i.e. 15 นาที) => Yellow
          *   >= 960s (16:00+ or strictly > 15 mins) => Red.
          *   Wait: If someone hits 15:00 exact (900s), it's Yellow; if 15:01+ (901s+), it's > 15 mins (Red) OR 15m window.
-         *   To make Yellow easy to see and accurate to "เวลาที่กำหนดสิบห้านาทีสถานะสีเหลือง มากกว่าสิบห้านาทีเป็นสีแดง ต่ำกว่าสิบห้านาทีเป็นสีเขียว":
+         *   To make Yellow easy to see and accurate to "เวลาที่กำหนดสิบห้านาทีสถานะสีเหลือง มากกว่าสิบห้านาทีเป็นสีแดง ต่ำกว่าสิบห้านาทีเป็นสี":
          *   Let's treat 15 minutes (900s to 959s, i.e., 15 นาที) as Yellow, < 900s as Green, and >= 960s (> 15 นาที) as Red!
          */
         function getDurationStatus(totalSeconds) {
